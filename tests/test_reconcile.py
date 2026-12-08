@@ -42,7 +42,7 @@ def test_missing_columns_are_rejected(tmp_path):
     )
 
     with pytest.raises(ValueError):
-        load_transactions(csv_file)
+        load_transactions(csv_file, source="bank")
 
 
 def test_invalid_amount_is_rejected(tmp_path):
@@ -54,7 +54,7 @@ def test_invalid_amount_is_rejected(tmp_path):
     )
 
     with pytest.raises(ValueError):
-        load_transactions(csv_file)
+        load_transactions(csv_file, source="bank")
 
 
 def test_duplicate_references_are_matched_one_to_one():
