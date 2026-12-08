@@ -28,7 +28,7 @@ def test_reference_normalisation(tmp_path):
         encoding="utf-8",
     )
 
-    result = load_transactions(csv_file)
+    result = load_transactions(csv_file, source="bank")
 
     assert result.iloc[0]["reference"] == "REF1"
 
