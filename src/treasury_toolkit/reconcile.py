@@ -92,6 +92,93 @@ def find_potential_duplicates(
 
     return pd.concat(duplicate_groups, ignore_index=True)[columns]
 
+
+def find_amount_mismatches(
+    bank: pd.DataFrame,
+    ledger: pd.DataFrame,
+    max_date_difference_days: int = 3,
+) -> pd.DataFrame:
+    """Identify unique possible matches with different transaction amounts."""
+
+    if max_date_difference_days < 0:
+        raise ValueError("Date tolerance cannot be negative.")
+
+    bank = bank.reset_index(drop=True).copy()
+    ledger = ledger.reset_index(drop=True).copy()
+
+    bank_dates = pd.to_datetime(bank["date"], errors="coerce")
+    ledger_dates = pd.to_datetime(ledger["date"], errors="coerce")
+
+    bank_candidates = defaultdict(list)
+    ledger_candidates = defaultdict(list)
+
+    for bank_idx, bank_row in bank.iterrows():
+        bank_reference = str(bank_row["reference"]).strip().upper()
+
+        if not bank_reference:
+            continue
+
+        bank_date = bank_dates.iloc[bank_idx]
+
+        if pd.isna(bank_date):
+            continue
+
+        for ledger_idx, ledger_row in ledger.iterrows():
+            ledger_reference = str(ledger_row["reference"]).strip().upper()
+
+            if ledger_reference != bank_reference:
+                continue
+
+            ledger_date = ledger_dates.iloc[ledger_idx]
+
+            if pd.isna(ledger_date):
+                continue
+
+            date_difference = abs((bank_date - ledger_date).days)
+
+            bank_amount = round(float(bank_row["amount"]), 2)
+            ledger_amount = round(float(ledger_row["amount"]), 2)
+
+            if (
+                date_difference <= max_date_difference_days
+                and bank_amount != ledger_amount
+            ):
+                bank_candidates[bank_idx].append(ledger_idx)
+                ledger_candidates[ledger_idx].append(bank_idx)
+
+    rows = []
+
+    for bank_idx, candidates in bank_candidates.items():
+        if len(candidates) != 1:
+            continue
+
+        ledger_idx = candidates[0]
+
+        if len(ledger_candidates[ledger_idx]) != 1:
+            continue
+
+        bank_row = bank.iloc[bank_idx]
+        ledger_row = ledger.iloc[ledger_idx]
+
+        bank_amount = round(float(bank_row["amount"]), 2)
+        ledger_amount = round(float(ledger_row["amount"]), 2)
+
+        rows.append({
+            "status": "amount_mismatch",
+            "bank_date": bank_row["date"],
+            "bank_reference": bank_row["reference"],
+            "bank_description": bank_row["description"],
+            "bank_amount": bank_amount,
+            "ledger_date": ledger_row["date"],
+            "ledger_reference": ledger_row["reference"],
+            "ledger_description": ledger_row["description"],
+            "ledger_amount": ledger_amount,
+            "amount_difference": round(bank_amount - ledger_amount, 2),
+            "absolute_difference": round(abs(bank_amount - ledger_amount), 2),
+        })
+
+    return pd.DataFrame(rows)
+
 def reconcile(
     bank: pd.DataFrame,
     ledger: pd.DataFrame,
