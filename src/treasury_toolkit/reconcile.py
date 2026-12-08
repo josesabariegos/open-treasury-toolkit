@@ -37,6 +37,61 @@ def load_transactions(path: str | Path, source: str) -> pd.DataFrame:
     return frame
 
 
+def find_potential_duplicates(
+    bank: pd.DataFrame,
+    ledger: pd.DataFrame,
+) -> pd.DataFrame:
+    """Identify possible duplicate transactions within each source."""
+
+    duplicate_groups = []
+
+    for source, transactions in [
+        ("bank", bank),
+        ("ledger", ledger),
+    ]:
+        duplicates = transactions.copy()
+
+        duplicates["reference"] = (
+            duplicates["reference"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .str.upper()
+        )
+
+        # Do not flag transactions without a reference.
+        duplicates = duplicates[duplicates["reference"] != ""]
+
+        grouped = (
+            duplicates
+            .groupby(["date", "reference", "amount"], dropna=False)
+            .agg(
+                duplicate_count=("reference", "size"),
+                descriptions=("description", lambda values: " | ".join(values.astype(str))),
+            )
+            .reset_index()
+        )
+
+        grouped = grouped[grouped["duplicate_count"] > 1]
+
+        if not grouped.empty:
+            grouped.insert(0, "source", source)
+            duplicate_groups.append(grouped)
+
+    columns = [
+        "source",
+        "date",
+        "reference",
+        "amount",
+        "duplicate_count",
+        "descriptions",
+    ]
+
+    if not duplicate_groups:
+        return pd.DataFrame(columns=columns)
+
+    return pd.concat(duplicate_groups, ignore_index=True)[columns]
+
 def reconcile(
     bank: pd.DataFrame,
     ledger: pd.DataFrame,
