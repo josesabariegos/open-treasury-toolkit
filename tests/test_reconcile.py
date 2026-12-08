@@ -2,8 +2,11 @@
 import pandas as pd
 import pytest
 
-from treasury_toolkit.reconcile import load_transactions, reconcile
-
+from treasury_toolkit.reconcile import (
+    load_transactions,
+    reconcile,
+    find_potential_duplicates,
+)
 
 def test_exact_match_and_unmatched_rows():
     bank = pd.DataFrame([
@@ -120,3 +123,43 @@ def test_negative_date_tolerance_is_rejected():
 
     with pytest.raises(ValueError):
         reconcile(bank, ledger, max_date_difference_days=-1)
+
+
+def test_detects_duplicate_bank_transactions():
+    bank = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "REF1", "description": "Payment A", "amount": 100.00},
+        {"date": "2026-12-01", "reference": "REF1", "description": "Payment B", "amount": 100.00},
+    ])
+    ledger = pd.DataFrame(columns=["date", "reference", "description", "amount"])
+
+    result = find_potential_duplicates(bank, ledger)
+
+    assert len(result) == 1
+    assert result.iloc[0]["source"] == "bank"
+    assert result.iloc[0]["duplicate_count"] == 2
+
+
+def test_detects_duplicate_ledger_transactions():
+    bank = pd.DataFrame(columns=["date", "reference", "description", "amount"])
+    ledger = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "REF2", "description": "Invoice A", "amount": 250.00},
+        {"date": "2026-12-01", "reference": "REF2", "description": "Invoice B", "amount": 250.00},
+    ])
+
+    result = find_potential_duplicates(bank, ledger)
+
+    assert len(result) == 1
+    assert result.iloc[0]["source"] == "ledger"
+    assert result.iloc[0]["duplicate_count"] == 2
+
+
+def test_does_not_flag_transactions_without_reference():
+    bank = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "", "description": "Payment A", "amount": 100.00},
+        {"date": "2026-12-01", "reference": "", "description": "Payment B", "amount": 100.00},
+    ])
+    ledger = pd.DataFrame(columns=["date", "reference", "description", "amount"])
+
+    result = find_potential_duplicates(bank, ledger)
+
+    assert result.empty
