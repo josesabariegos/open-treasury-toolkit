@@ -6,6 +6,7 @@ from treasury_toolkit.reconcile import (
     load_transactions,
     reconcile,
     find_potential_duplicates,
+    find_amount_mismatches,
 )
 
 def test_exact_match_and_unmatched_rows():
@@ -161,5 +162,62 @@ def test_does_not_flag_transactions_without_reference():
     ledger = pd.DataFrame(columns=["date", "reference", "description", "amount"])
 
     result = find_potential_duplicates(bank, ledger)
+
+    assert result.empty
+
+
+def test_amount_mismatch_is_detected():
+    bank = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "REF1", "description": "Payment", "amount": 100.00},
+    ])
+    ledger = pd.DataFrame([
+        {"date": "2026-12-02", "reference": "REF1", "description": "Payment", "amount": 90.00},
+    ])
+
+    result = find_amount_mismatches(bank, ledger)
+
+    assert len(result) == 1
+    assert result.iloc[0]["status"] == "amount_mismatch"
+    assert result.iloc[0]["amount_difference"] == 10.00
+
+
+def test_negative_amount_difference_is_detected():
+    bank = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "REF1", "description": "Payment", "amount": 90.00},
+    ])
+    ledger = pd.DataFrame([
+        {"date": "2026-12-02", "reference": "REF1", "description": "Payment", "amount": 100.00},
+    ])
+
+    result = find_amount_mismatches(bank, ledger)
+
+    assert len(result) == 1
+    assert result.iloc[0]["amount_difference"] == -10.00
+    assert result.iloc[0]["absolute_difference"] == 10.00
+
+
+def test_amount_mismatch_outside_date_tolerance_is_ignored():
+    bank = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "REF1", "description": "Payment", "amount": 100.00},
+    ])
+    ledger = pd.DataFrame([
+        {"date": "2026-12-10", "reference": "REF1", "description": "Payment", "amount": 90.00},
+    ])
+
+    result = find_amount_mismatches(bank, ledger, max_date_difference_days=3)
+
+    assert result.empty
+
+
+def test_ambiguous_amount_mismatches_are_not_reported():
+    bank = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "REF1", "description": "Payment", "amount": 100.00},
+    ])
+    ledger = pd.DataFrame([
+        {"date": "2026-12-01", "reference": "REF1", "description": "Payment A", "amount": 90.00},
+        {"date": "2026-12-02", "reference": "REF1", "description": "Payment B", "amount": 80.00},
+    ])
+
+    result = find_amount_mismatches(bank, ledger)
 
     assert result.empty
