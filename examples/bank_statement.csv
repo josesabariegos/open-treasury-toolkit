@@ -1,0 +1,4 @@
+date,reference,description,amount
+2026-12-01,REF001,Incoming payment,100.00
+2026-12-02,REF002,Bank fee,-5.00
+2026-12-03,REF004,Customer refund,-15.50

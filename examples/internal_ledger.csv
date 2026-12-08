@@ -1,0 +1,4 @@
+date,reference,description,amount
+2026-12-01,REF001,Customer payment,100.00
+2026-12-02,REF002,Monthly bank fee,-5.00
+2026-12-04,REF003,Supplier payment,-40.00
